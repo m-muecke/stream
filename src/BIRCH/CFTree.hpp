@@ -61,8 +61,8 @@ namespace CF{
         int usedMem;
         int maxMemory;
         float outlierThreshold;
-        std::vector<CF::ClusteringFeature*>* features;
-        std::vector<CF::ClusteringFeature*>* outlier;
+        std::vector<CF::ClusteringFeature*> features;
+        std::vector<CF::ClusteringFeature*> outlier;
     };
 }
 

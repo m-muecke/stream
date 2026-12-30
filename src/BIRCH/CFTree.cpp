@@ -8,7 +8,6 @@ namespace CF {
 CFTree::CFTree(double threshold, int branchingFactor, int maxLeafEntries, int maxMemory, float outlierThreshold) : threshold(threshold), branchingFactor(branchingFactor),maxLeafEntries(maxLeafEntries),treeHeight(0),usedMem(0),maxMemory(maxMemory),outlierThreshold(outlierThreshold) {
   // Rcpp::Rcout<<"Constructor called"<<std::endl;
   this->root = NULL;
-  this->outlier = new std::vector<CF::ClusteringFeature*>();
 }
 
 /**
@@ -17,6 +16,9 @@ CFTree::CFTree(double threshold, int branchingFactor, int maxLeafEntries, int ma
 CFTree::~CFTree(){
   //Destructor of tree simply calls delete Tree method
   this->deleteTree(this->root, 1);
+  for(unsigned int i = 0;i<this->outlier.size();i++){
+    delete(this->outlier[i]);
+  }
   // Rcpp::Rcout<<"Tree successfully deleted"<<std::endl;
 }
 
@@ -43,6 +45,8 @@ void CFTree::insert(ClusteringFeature *feature,CF::CFNode *node){
     newNode->updateCF(oldRoot);
     newNode->updateCF(result);
     this->root= newNode;
+    delete(oldRoot);
+    delete(result);
 
     //Increase tree height
     this->treeHeight+=1;
@@ -152,12 +156,14 @@ std::pair<CF::ClusteringFeature*,CF::CFNode*>* CFTree::insertCF(ClusteringFeatur
       nonNode->updateCF(next);
       if(nonNode->getEntries()->size()<this->branchingFactor){
         nonNode->getEntries()->push_back(*result);
+        delete(result);
         return NULL;
       }
       //We have to split again!
       else{
         //Nontheless we have to add the entry and then split
         nonNode->getEntries()->push_back(*result);
+        delete(result);
 
       //  Rcpp::Rcout<<"We have again a split"<<std::endl;
         std::pair<CF::ClusteringFeature*,CF::CFNode*>* newEntry = this->mergeNonLeafNodes(nonNode);
@@ -280,6 +286,9 @@ std::pair<CF::ClusteringFeature*,CF::CFNode*>* CFTree::mergeNonLeafNodes(CFNonLe
 
 void CFTree::deleteTree(CFNode* node, int deleteLeafs){
   // Rcpp::Rcout<<"Starting to delete"<<std::endl;
+  if(node==NULL){
+    return;
+  }
   if(typeid(*node) == typeid(CFNonLeafNode)){
     CFNonLeafNode *d = dynamic_cast<CFNonLeafNode *>(node);
     for(int i=0;i<node->getLength();i++){
@@ -288,8 +297,11 @@ void CFTree::deleteTree(CFNode* node, int deleteLeafs){
     delete(d);
    // Rcpp::Rcout<<"NonLeaf Node deleted"<<std::endl;
   }
-  else if(deleteLeafs==1){
+  else{
     CFLeafNode *d = dynamic_cast<CFLeafNode *>(node);
+    if(deleteLeafs!=1){
+      d->getEntries()->clear();
+    }
     delete(d);
    // Rcpp::Rcout<<"Leaf Node deleted"<<std::endl;
   }
@@ -350,7 +362,7 @@ void CFTree::printTree(CF::CFNode *node){
 void CFTree::rebuild(double threshold){
 
   //First we get all leaf CF and
-  std::vector<CF::ClusteringFeature*>* cfs = this->getAllLeafCF(this->getRoot());
+  std::vector<CF::ClusteringFeature*> cfs = *this->getAllLeafCF(this->getRoot());
 
   //Delete everything old
   this->deleteTree(this->getRoot(), 0);
@@ -360,12 +372,12 @@ void CFTree::rebuild(double threshold){
 
 
   //Remove outliers
-  this->removeOutliers(cfs);
+  this->removeOutliers(&cfs);
 
   //Insert into tree with new threshold
-  for(unsigned int i = 0; i<(*cfs).size();i++){
+  for(unsigned int i = 0; i<cfs.size();i++){
    // Rcpp::Rcout<<"Inserting entry "<<std::endl;
-    this->insert((*cfs)[i],this->getRoot());
+    this->insert(cfs[i],this->getRoot());
   }
   //Rcpp::Rcout<<"Rebuilding done!!";
 }
@@ -405,12 +417,12 @@ double CFTree::findNewThreshold(CFNode* node){
 
 std::vector<CF::ClusteringFeature *>* CFTree::getAllLeafCF(CF::CFNode *node){
   if(this->root == node){
-    features = new std::vector<CF::ClusteringFeature*>();
+    features.clear();
   }
    if(typeid(*node) == typeid(CFNonLeafNode)){
    CFNonLeafNode *d = dynamic_cast<CFNonLeafNode *>(node);
    for(int i=0;i<node->getLength();i++){
-    features=getAllLeafCF((*d->getEntries())[i].second);
+    getAllLeafCF((*d->getEntries())[i].second);
    }
   }
    else{
@@ -418,10 +430,10 @@ std::vector<CF::ClusteringFeature *>* CFTree::getAllLeafCF(CF::CFNode *node){
      for(int j = 0; j<node->getLength();j++){
       // Rcpp::Rcout<<"Push"<<std::endl;
        CFLeafNode *d = dynamic_cast<CFLeafNode *>(node);
-       features->push_back((*d->getEntries())[j]);
+       features.push_back((*d->getEntries())[j]);
      }
    }
-   return features;
+   return &features;
 /*
   if(typeid(*node) == typeid(CFNonLeafNode)){
     CFNonLeafNode *d = dynamic_cast<CFNonLeafNode *>(node);
@@ -455,7 +467,7 @@ void CFTree::removeOutliers(std::vector<CF::ClusteringFeature*>* cfs){
   unsigned int i =0;
  while(i<cfs->size()){
     if((*cfs)[i]->getN()<avg*this->outlierThreshold){
-      this->outlier->push_back((*cfs)[i]);
+      this->outlier.push_back((*cfs)[i]);
       cfs->erase(cfs->begin()+i);
     }
     else{

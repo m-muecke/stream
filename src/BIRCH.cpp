@@ -1,4 +1,5 @@
 #include <Rcpp.h>
+#include <memory>
 #include "BIRCH/CFTree.hpp"
 using namespace Rcpp;
 
@@ -6,7 +7,7 @@ using namespace Rcpp;
 class BIRCH {
 
 public:
-  CF::CFTree *tree = NULL;
+  std::unique_ptr<CF::CFTree> tree;
 
   //' @title CF-Tree creation
   //' @param threshold Specifies the threshold used to check whether a new datapoint can be absorbed or not.
@@ -15,7 +16,7 @@ public:
   //' @param maxMemory Specifies the memory limitation for the whole CFTree in bytes. Default is 0, indicating no memory restriction.
   //' @param outlierThreshold Specifies the threshold for identifying outliers when rebuilding the CF-Tree.
   BIRCH(double threshold, int branching, int maxLeafEntries, int maxMemory, float outlierThreshold){
-    this->tree = new CF::CFTree(threshold,branching,maxLeafEntries,maxMemory,outlierThreshold);
+    this->tree.reset(new CF::CFTree(threshold,branching,maxLeafEntries,maxMemory,outlierThreshold));
   }
 
   void insert(NumericVector v){
